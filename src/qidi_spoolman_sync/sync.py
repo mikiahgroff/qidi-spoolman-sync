@@ -1,141 +1,287 @@
+"""Pure decision logic: (spools, printer state, stored state, config) -> commands.
+
+Nothing in this module does I/O, so every rule here is unit-tested directly.
+"""
+
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .config import Config
-from .filas import FilasData, normalize_material, pick_color_key, pick_filament_index
+from .config import EXTERNAL_SLOT, Config
+from .filaments import (
+    Filament,
+    color_list,
+    is_color_list,
+    is_filament_code,
+    pick_filament,
+)
 from .spoolman import Spool
 
 PRINTING_STATES = {"printing", "paused"}
+STATE_VERSION = 2
+
+_SLOT_RE = re.compile(r"^slot(\d+)$")
 
 
 @dataclass
 class SyncResult:
     commands: list[str] = field(default_factory=list)
+    # save_variables the printer must report after the commands run (verification).
+    expected: dict[str, Any] = field(default_factory=dict)
     new_state: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     info: list[str] = field(default_factory=list)
+    tool_macros_missing: bool = False
 
 
-def resolve_slot_spools(
-    spools: list[Spool], slot_locations: list[str]
-) -> tuple[dict[int, Spool | None], list[int], list[str]]:
-    """Returns (slot -> resolved spool or None, conflicted slot indices, warnings)."""
+@dataclass(frozen=True)
+class SlotMapping:
+    """Which Spoolman spool is in each managed slot, from spool locations."""
+
+    spools: dict[int, Spool | None]
+    conflicts: frozenset[int]
+
+
+def parse_slot(value: object) -> int | None:
+    """'slot3' -> 3; anything else (None, '', 'slot-1') -> None."""
+    if isinstance(value, str):
+        m = _SLOT_RE.match(value.strip())
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def managed_slots(config: Config) -> list[int]:
+    slots = list(range(len(config.slot_locations)))
+    if config.external_location:
+        slots.append(EXTERNAL_SLOT)
+    return slots
+
+
+def resolve_slots(spools: list[Spool], config: Config) -> tuple[SlotMapping, list[str]]:
     by_location: dict[str, list[Spool]] = {}
     for spool in spools:
         if spool.location:
             by_location.setdefault(spool.location, []).append(spool)
 
     resolved: dict[int, Spool | None] = {}
-    conflicts: list[int] = []
+    conflicts: set[int] = set()
     warnings: list[str] = []
-
-    for idx, location in enumerate(slot_locations):
-        matches = by_location.get(location.strip(), [])
-        if len(matches) == 0:
-            resolved[idx] = None
-        elif len(matches) == 1:
-            resolved[idx] = matches[0]
-        else:
-            resolved[idx] = None
-            conflicts.append(idx)
+    for slot in managed_slots(config):
+        location = (config.location_for_slot(slot) or "").strip()
+        matches = by_location.get(location, [])
+        if len(matches) > 1:
+            conflicts.add(slot)
+            resolved[slot] = None
             ids = ", ".join(str(s.id) for s in matches)
-            warnings.append(f"slot {idx}: location conflict, multiple spools ({ids}) in '{location}'")
+            warnings.append(f"slot {slot}: location conflict, multiple spools ({ids}) in '{location}'")
+        else:
+            resolved[slot] = matches[0] if matches else None
+    return SlotMapping(resolved, frozenset(conflicts)), warnings
 
-    return resolved, conflicts, warnings
+
+def literal(value: Any) -> str:
+    """Quote a value for SAVE_VARIABLE / SET_GCODE_VARIABLE.
+
+    Klipper shlex-splits the parameters and then ast.literal_eval()s VALUE, so a string
+    must reach it as "'QFG90'" and a list as "['060606']".
+    """
+    text = repr(value)
+    if '"' in text:
+        raise ValueError(f"refusing to send a value containing a double quote: {text}")
+    return f'"{text}"'
+
+
+def save_variable(name: str, value: Any) -> str:
+    return f"SAVE_VARIABLE VARIABLE={name} VALUE={literal(value)}"
+
+
+def _stored_slots(state: dict[str, Any]) -> dict[str, Any]:
+    # State written by the pre-2026-12 version recorded old-format values; ignore it.
+    if state.get("version") != STATE_VERSION:
+        return {}
+    return dict(state.get("slots", {}))
 
 
 def run_sync_cycle(
     spools: list[Spool],
     printer_state: dict[str, Any],
     state: dict[str, Any],
-    filas_data: FilasData,
+    filament_db: dict[str, Filament],
     config: Config,
 ) -> SyncResult:
-    result = SyncResult(new_state={"slots": dict(state.get("slots", {}))})
+    stored_slots = _stored_slots(state)
+    result = SyncResult(new_state={"version": STATE_VERSION, "slots": stored_slots})
 
-    variables = printer_state.get("save_variables", {}).get("variables", {})
-    print_status = printer_state.get("print_stats", {}).get("state", "")
+    variables = (printer_state.get("save_variables") or {}).get("variables", {}) or {}
+    print_status = (printer_state.get("print_stats") or {}).get("state", "")
     is_printing = print_status in PRINTING_STATES
 
-    resolved, conflicts, conflict_warnings = resolve_slot_spools(spools, config.slot_locations)
+    mapping, conflict_warnings = resolve_slots(spools, config)
     result.warnings.extend(conflict_warnings)
 
-    stored_slots: dict[str, Any] = result.new_state["slots"]
+    desired_colors: dict[int, list[str]] = {}
 
-    for idx in range(len(config.slot_locations)):
-        key = str(idx)
+    for slot in managed_slots(config):
+        key = str(slot)
+        if slot in mapping.conflicts:
+            continue
 
-        if idx in conflicts:
-            continue  # no writes at all for this slot this cycle
+        spool = mapping.spools.get(slot)
+        desired_id = spool.id if spool else 0
+        printer_id = _int(variables.get(f"spool_slot{slot}"))
+        mapping_changed = printer_id != desired_id
 
-        desired_spool = resolved[idx]
-        printer_spool_id = int(variables.get(f"spool_slot{idx}", 0) or 0)
-        desired_spool_id = desired_spool.id if desired_spool else 0
-        mapping_changed = printer_spool_id != desired_spool_id
-
-        loaded_flag = variables.get(f"slot{idx}")
-        if desired_spool is not None and loaded_flag == 0:
+        if spool is not None and variables.get(f"slot{slot}") == 0:
             result.warnings.append(
-                f"slot {idx}: Spoolman expects spool {desired_spool.id} here but nothing is loaded"
+                f"slot {slot}: Spoolman expects spool {spool.id} here but nothing is loaded"
             )
 
         if mapping_changed:
-            result.commands.append(f"SET_SLOT_SPOOL SLOT={idx} SPOOL={desired_spool_id}")
+            result.commands.append(save_variable(f"spool_slot{slot}", desired_id))
+            result.expected[f"spool_slot{slot}"] = desired_id
 
+        if spool is None:
+            if mapping_changed:
+                result.info.append(f"slot {slot}: spool {printer_id} -> none")
+            stored_slots[key] = {"spool_id": 0, "filament_id": None, "colors": []}
+            continue
+
+        choice = pick_filament(
+            filament_db, spool.material, spool.vendor, spool.filament_name, config.material_aliases
+        )
+        colors = color_list(spool.color_hexes)
+        desired_colors[slot] = colors
+        desired = {
+            "spool_id": spool.id,
+            "filament_id": choice.filament.id if choice else None,
+            "colors": colors,
+        }
+
+        printer_filament = variables.get(f"filament_slot{slot}")
+        printer_color = variables.get(f"color_slot{slot}")
+        printer_valid = is_filament_code(printer_filament) and (
+            not colors or is_color_list(printer_color)
+        )
         stored = stored_slots.get(key)
 
-        if desired_spool is None:
-            if mapping_changed:
-                result.info.append(f"slot {idx}: spool {printer_spool_id} -> 0 (empty)")
-            stored_slots[key] = {"spool_id": 0, "material": None, "color_hex": None}
+        if not printer_valid:
+            # Covers values written by the old (integer-index) version of this service.
+            reason = (
+                f"repair: printer has filament_slot{slot}={printer_filament!r}, "
+                f"color_slot{slot}={printer_color!r}"
+            )
+        elif stored is None and not mapping_changed:
+            # First run: trust the printer's (valid) filament info for an unchanged spool.
+            stored_slots[key] = desired
             continue
-
-        material = normalize_material(desired_spool.material or "", config.material_aliases)
-        color_hex = desired_spool.color_hex
-        desired_tuple = {"spool_id": desired_spool.id, "material": material, "color_hex": color_hex}
-
-        first_run_slot = stored is None
-        tuple_changed = stored is None or (
-            stored.get("spool_id"),
-            stored.get("material"),
-            stored.get("color_hex"),
-        ) != (desired_tuple["spool_id"], desired_tuple["material"], desired_tuple["color_hex"])
-
-        if first_run_slot and not mapping_changed:
-            # Baseline: trust that the printer's existing filament info is already correct.
-            stored_slots[key] = desired_tuple
+        elif stored == desired:
             continue
-
-        if not tuple_changed:
-            continue
+        else:
+            same_spool = stored is not None and stored.get("spool_id") == spool.id
+            reason = "filament edited in Spoolman" if same_spool else "spool changed"
 
         if is_printing and config.defer_while_printing:
-            result.info.append(f"slot {idx}: filament info write deferred (printer is {print_status})")
+            result.info.append(f"slot {slot}: filament info deferred while {print_status} ({reason})")
             continue
 
-        fila_index = pick_filament_index(material, filas_data.filas, config.material_aliases)
-        if fila_index is None:
-            result.warnings.append(f"slot {idx}: no [filaN] entry found for material '{material}'")
+        if choice is None:
+            result.warnings.append(
+                f"slot {slot}: spool {spool.id} material {spool.material!r} has no entry in the "
+                "firmware filament table; filament info not written"
+            )
             continue
 
-        color_result = pick_color_key(color_hex, filas_data.colordict)
-
-        commands = [
-            f"SAVE_VARIABLE VARIABLE=filament_slot{idx} VALUE={fila_index}",
-            f"SAVE_VARIABLE VARIABLE=vendor_slot{idx} VALUE=0",
-        ]
-        log_suffix = f"filament {fila_index} ({filas_data.filas[fila_index].filament}), vendor 0"
-        if color_result is not None:
-            color_key, delta_e = color_result
-            commands.append(f"SAVE_VARIABLE VARIABLE=color_slot{idx} VALUE={color_key}")
-            log_suffix += f", color {color_key} (ΔE {delta_e:.1f})"
-
-        result.commands.extend(commands)
+        fil = choice.filament
+        result.commands.append(save_variable(f"filament_slot{slot}", fil.id))
+        result.commands.append(save_variable(f"vendor_slot{slot}", fil.vendor_id))
+        result.expected[f"filament_slot{slot}"] = fil.id
+        result.expected[f"vendor_slot{slot}"] = fil.vendor_id
+        color_text = "color unchanged (none in Spoolman)"
+        if colors:
+            result.commands.append(save_variable(f"color_slot{slot}", colors))
+            result.expected[f"color_slot{slot}"] = colors
+            color_text = "color " + ",".join(colors)
         result.info.append(
-            f"slot {idx}: spool {printer_spool_id} -> {desired_spool.id} | {log_suffix}"
+            f"slot {slot}: spool {spool.id} | {fil.id} ({fil.name}; {choice.reason}), "
+            f"vendor {fil.vendor_id}, {color_text} [{reason}]"
         )
-        stored_slots[key] = desired_tuple
+        stored_slots[key] = desired
+
+    if config.tool_macro_variables:
+        _tool_macro_commands(result, printer_state, variables, mapping, desired_colors, config)
 
     return result
+
+
+def _tool_macro_commands(
+    result: SyncResult,
+    printer_state: dict[str, Any],
+    variables: dict[str, Any],
+    mapping: SlotMapping,
+    desired_colors: dict[int, list[str]],
+    config: Config,
+) -> None:
+    """Keep Fluidd's tool buttons (T0..Tn macro variables) showing each tool's slot.
+
+    Fluidd draws `variables.color` as the button colour, highlights `variables.active`, and
+    reads `variables.spool_id` in its spool picker. A tool maps to a Box slot through the
+    firmware's `value_tN` variable, so each button shows what pressing it would load.
+    """
+    loaded = parse_slot((printer_state.get("box_extras") or {}).get("loaded_slot"))
+    for n in range(len(config.slot_locations)):
+        macro = printer_state.get(f"gcode_macro T{n}")
+        if not isinstance(macro, dict) or not {"color", "spool_id", "active"} <= macro.keys():
+            result.tool_macros_missing = True
+            return
+
+        slot = parse_slot(variables.get(f"value_t{n}"))
+        if slot is None:
+            slot = n
+        spool = mapping.spools.get(slot)
+        if slot in desired_colors and desired_colors[slot]:
+            color = desired_colors[slot][0]
+        elif is_color_list(variables.get(f"color_slot{slot}")) and variables.get(f"slot{slot}") != 0:
+            color = variables[f"color_slot{slot}"][0].upper()
+        else:
+            color = ""
+        want = {
+            "color": color,
+            "spool_id": spool.id if spool else None,
+            "active": loaded is not None and loaded == slot,
+        }
+        for var, value in want.items():
+            if macro.get(var) != value:
+                result.commands.append(
+                    f"SET_GCODE_VARIABLE MACRO=T{n} VARIABLE={var} VALUE={literal(value)}"
+                )
+
+
+@dataclass(frozen=True)
+class ActiveSpoolDecision:
+    action: str  # "set" | "clear" | "leave"
+    spool_id: int | None = None
+    reason: str = ""
+
+
+def decide_active_spool(loaded_slot: object, mapping: SlotMapping, config: Config) -> ActiveSpoolDecision:
+    slot = parse_slot(loaded_slot)
+    if slot is None:
+        return ActiveSpoolDecision("leave", reason=f"no slot loaded ({loaded_slot!r})")
+    if config.location_for_slot(slot) is None:
+        return ActiveSpoolDecision("leave", reason=f"slot {slot} has no Spoolman location configured")
+    if slot in mapping.conflicts:
+        return ActiveSpoolDecision("leave", reason=f"slot {slot} has a location conflict")
+    spool = mapping.spools.get(slot)
+    if spool is None:
+        return ActiveSpoolDecision("clear", reason=f"slot {slot} is loaded but has no spool in Spoolman")
+    return ActiveSpoolDecision("set", spool.id, reason=f"slot {slot} loaded")
+
+
+def _int(value: object) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0

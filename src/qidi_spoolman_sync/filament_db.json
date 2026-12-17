@@ -1,0 +1,338 @@
+[
+  {
+    "id": "QFA00",
+    "name": "QIDI PLA Basic",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA01",
+    "name": "QIDI PLA Matte Basic",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA02",
+    "name": "QIDI PLA Rapido",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA03",
+    "name": "QIDI PLA Matte Rapido",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA04",
+    "name": "QIDI PLA Metal Rapido",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA05",
+    "name": "QIDI PLA Silk",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA16",
+    "name": "QIDI PLA Wood Rapido",
+    "type": "PLA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA50",
+    "name": "QIDI PLA-CF",
+    "type": "PLA-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFA90",
+    "name": "Generic PLA",
+    "type": "PLA",
+    "vendor": "Generic"
+  },
+  {
+    "id": "QFA91",
+    "name": "Generic PLA+",
+    "type": "PLA",
+    "vendor": "Generic"
+  },
+  {
+    "id": "QFA92",
+    "name": "Generic PLA Silk",
+    "type": "PLA",
+    "vendor": "Generic"
+  },
+  {
+    "id": "QFB01",
+    "name": "QIDI ASA",
+    "type": "ASA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB02",
+    "name": "QIDI ASA-Aero",
+    "type": "ASA-AERO",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB50",
+    "name": "QIDI ABS-GF25",
+    "type": "ABS-GF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB51",
+    "name": "QIDI ASA-CF20 Core",
+    "type": "ASA-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB53",
+    "name": "QIDI Odorless ABS",
+    "type": "ABS",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB54",
+    "name": "QIDI ABS Rapido",
+    "type": "ABS",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB55",
+    "name": "QIDI ABS Metal Rapido",
+    "type": "ABS",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFB91",
+    "name": "Generic ABS",
+    "type": "ABS",
+    "vendor": "Generic"
+  },
+  {
+    "id": "QFC02",
+    "name": "QIDI PC/ABS-FR",
+    "type": "PC-ABS-FR",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFC90",
+    "name": "Generic PC",
+    "type": "PC",
+    "vendor": "Generic"
+  },
+  {
+    "id": "QFG00",
+    "name": "QIDI PETG Basic",
+    "type": "PETG",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFG02",
+    "name": "QIDI PETG Rapido",
+    "type": "PETG",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFG03",
+    "name": "QIDI PETG Tough",
+    "type": "PETG",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFG04",
+    "name": "QIDI PETG Translucent",
+    "type": "PETG",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFG50",
+    "name": "QIDI PETG-CF",
+    "type": "PETG-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFG51",
+    "name": "QIDI PETG-GF",
+    "type": "PETG-GF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFG90",
+    "name": "Generic PETG",
+    "type": "PETG",
+    "vendor": "Generic"
+  },
+  {
+    "id": "QFL10",
+    "name": "HATCHBOX PLA",
+    "type": "PLA",
+    "vendor": "HATCHBOX"
+  },
+  {
+    "id": "QFL11",
+    "name": "HATCHBOX PETG",
+    "type": "PETG",
+    "vendor": "HATCHBOX"
+  },
+  {
+    "id": "QFL12",
+    "name": "HATCHBOX ABS",
+    "type": "ABS",
+    "vendor": "HATCHBOX"
+  },
+  {
+    "id": "QFL20",
+    "name": "Polymaker PLA",
+    "type": "PLA",
+    "vendor": "Polymaker"
+  },
+  {
+    "id": "QFL22",
+    "name": "Polymaker ABS",
+    "type": "ABS",
+    "vendor": "Polymaker"
+  },
+  {
+    "id": "QFL24",
+    "name": "Polymaker PLA-HT",
+    "type": "PLA",
+    "vendor": "Polymaker"
+  },
+  {
+    "id": "QFL30",
+    "name": "Bambu PLA",
+    "type": "PLA",
+    "vendor": "Bambu"
+  },
+  {
+    "id": "QFL31",
+    "name": "Bambu PETG",
+    "type": "PETG",
+    "vendor": "Bambu"
+  },
+  {
+    "id": "QFL32",
+    "name": "Bambu ABS",
+    "type": "ABS",
+    "vendor": "Bambu"
+  },
+  {
+    "id": "QFL60",
+    "name": "Overture PLA",
+    "type": "PLA",
+    "vendor": "Overture"
+  },
+  {
+    "id": "QFL62",
+    "name": "Overture ABS",
+    "type": "ABS",
+    "vendor": "Overture"
+  },
+  {
+    "id": "QFN04",
+    "name": "QIDI PAHT-CF",
+    "type": "PAHT-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFN05",
+    "name": "QIDI PA6-CF",
+    "type": "PA6-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFN12",
+    "name": "QIDI PA12-CF",
+    "type": "PA12-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFN14",
+    "name": "QIDI PAHT-GF",
+    "type": "PAHT-GF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFN20",
+    "name": "QIDI UltraPA",
+    "type": "UltraPA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFN21",
+    "name": "QIDI UltraPA-CF25",
+    "type": "UltraPA-CF25",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFP01",
+    "name": "QIDI PPS-CF",
+    "type": "PPS-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFP02",
+    "name": "QIDI PPS-GF",
+    "type": "PPS-GF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFS01",
+    "name": "QIDI Support For PET/PA",
+    "type": "PA-S",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFS03",
+    "name": "QIDI Support For PAHT",
+    "type": "PAHT-S",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFT01",
+    "name": "QIDI PET-CF",
+    "type": "PET-CF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFT02",
+    "name": "QIDI PET-GF",
+    "type": "PET-GF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFU00",
+    "name": "QIDI TPU-Aero",
+    "type": "TPU-AERO",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFU01",
+    "name": "QIDI TPU 95A-HF",
+    "type": "TPU",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFU02",
+    "name": "QIDI TPU-GF",
+    "type": "TPU-GF",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFU03",
+    "name": "QIDI PEBA 95A",
+    "type": "PEBA",
+    "vendor": "QIDI"
+  },
+  {
+    "id": "QFU91",
+    "name": "Generic TPU 95A",
+    "type": "TPU",
+    "vendor": "Generic"
+  }
+]

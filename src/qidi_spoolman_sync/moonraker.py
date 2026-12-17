@@ -5,15 +5,16 @@ from typing import Any
 import httpx
 
 TIMEOUT_SECONDS = 10.0
-FILAS_LIST_PATH = "officiall_filas_list.cfg"
+# Every SAVE_VARIABLE rewrites saved_variables.cfg; a dozen of them can take a while.
+GCODE_TIMEOUT_SECONDS = 45.0
 
 
 class MoonrakerError(Exception):
     pass
 
 
-class UnknownCommandError(MoonrakerError):
-    pass
+def tool_macro(n: int) -> str:
+    return f"gcode_macro T{n}"
 
 
 class MoonrakerClient:
@@ -22,44 +23,57 @@ class MoonrakerClient:
         headers = {"X-Api-Key": api_key} if api_key else {}
         self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS, headers=headers)
 
-    def get_printer_state(self) -> dict[str, Any]:
+    def _query(self, objects: dict[str, str]) -> dict[str, Any]:
         try:
-            response = self._client.get(
-                f"{self._base_url}/printer/objects/query",
-                params={"save_variables": "", "print_stats": ""},
-            )
+            response = self._client.get(f"{self._base_url}/printer/objects/query", params=objects)
             response.raise_for_status()
-        except httpx.HTTPError as e:
+            return response.json()["result"]["status"]
+        except (httpx.HTTPError, ValueError, KeyError) as e:
             raise MoonrakerError(f"Failed to query printer state: {e}") from e
-        return response.json()["result"]["status"]
 
-    def get_filas_list_text(self) -> str:
-        try:
-            response = self._client.get(f"{self._base_url}/server/files/config/{FILAS_LIST_PATH}")
-            response.raise_for_status()
-        except httpx.HTTPError as e:
-            raise MoonrakerError(f"Failed to fetch {FILAS_LIST_PATH}: {e}") from e
-        return response.text
+    def get_printer_state(self, tool_count: int) -> dict[str, Any]:
+        """save_variables, print_stats, box_extras and the T0..T{n-1} macro variables."""
+        objects = {"save_variables": "", "print_stats": "", "box_extras": ""}
+        for n in range(tool_count):
+            objects[tool_macro(n)] = ""
+        return self._query(objects)
+
+    def get_save_variables(self) -> dict[str, Any]:
+        return self._query({"save_variables": ""}).get("save_variables", {}).get("variables", {})
+
+    def get_loaded_slot(self) -> str | None:
+        status = self._query({"box_extras": "loaded_slot"})
+        return (status.get("box_extras") or {}).get("loaded_slot")
 
     def run_gcode_script(self, script: str) -> None:
         try:
             response = self._client.post(
                 f"{self._base_url}/printer/gcode/script",
                 json={"script": script},
+                timeout=GCODE_TIMEOUT_SECONDS,
             )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            raise MoonrakerError(f"Printer rejected gcode script: {e.response.text[:300]}") from e
         except httpx.HTTPError as e:
             raise MoonrakerError(f"Failed to send gcode script: {e}") from e
 
-        if response.status_code == 400 and "Unknown command" in response.text:
-            raise UnknownCommandError(
-                "Printer rejected a SET_SLOT_SPOOL command as unknown. "
-                "Check that 'spoolman.cfg' is still included from printer.cfg "
-                "(a QIDI firmware update may have removed it)."
-            )
+    def get_active_spool(self) -> int | None:
         try:
+            response = self._client.get(f"{self._base_url}/server/spoolman/spool_id")
+            response.raise_for_status()
+            return response.json()["result"].get("spool_id")
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            raise MoonrakerError(f"Failed to read active spool: {e}") from e
+
+    def set_active_spool(self, spool_id: int | None) -> None:
+        """Set (or, with None, clear) Moonraker's active Spoolman spool."""
+        body = {"spool_id": spool_id} if spool_id is not None else {}
+        try:
+            response = self._client.post(f"{self._base_url}/server/spoolman/spool_id", json=body)
             response.raise_for_status()
         except httpx.HTTPError as e:
-            raise MoonrakerError(f"Printer rejected gcode script: {e}") from e
+            raise MoonrakerError(f"Failed to set active spool: {e}") from e
 
     def close(self) -> None:
         self._client.close()

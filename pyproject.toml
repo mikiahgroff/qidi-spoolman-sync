@@ -1,6 +1,6 @@
 [project]
 name = "qidi-spoolman-sync"
-version = "0.1.0"
+version = "0.2.0"
 description = "Keeps a QIDI Q2 printer's QIDI Box slots in sync with Spoolman"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,3 +24,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+qidi_spoolman_sync = ["filament_db.json"]
